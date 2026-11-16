@@ -1,0 +1,3 @@
+# Copy to .dev.vars for local development. .dev.vars is git-ignored.
+# The sync key you type into 設定 → 同步與備份 when running locally.
+POS_KEY="dev-key"
