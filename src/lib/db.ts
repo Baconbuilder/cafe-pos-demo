@@ -62,13 +62,17 @@ export function onLocalChange(fn: Listener): () => void {
   return () => changeListeners.delete(fn);
 }
 
-function notifyChange() {
+export function notifyChange() {
   // Run listeners outside any transaction we're in: they read other tables (e.g. the
   // sync queue counts config too), which a transaction on orders alone would refuse.
   for (const fn of changeListeners) Dexie.ignoreTransaction(fn);
 }
 
-/** Put the bundled menu, floor plan and settings in place on first run. */
+/**
+ * Put the bundled menu, floor plan and settings in place on first run. A copy that is still
+ * the untouched seed (never edited here, never received from the server) is replaced by the
+ * current seed, so an update to the bundled floor plan or menu reaches devices already set up.
+ */
 export async function ensureSeed(): Promise<void> {
   await db.transaction("rw", db.config, async () => {
     const seeds: { [K in ConfigKey]: ConfigValueMap[K] } = {
@@ -77,7 +81,8 @@ export async function ensureSeed(): Promise<void> {
       settings: seedSettings,
     };
     for (const key of Object.keys(seeds) as ConfigKey[]) {
-      if (!(await db.config.get(key))) {
+      const row = await db.config.get(key);
+      if (!row || (row.updatedAt === 0 && !row.dirty && JSON.stringify(row.value) !== JSON.stringify(seeds[key]))) {
         // updatedAt 0: any copy from the server, or any local edit, wins over the seed.
         await db.config.put({ key, value: seeds[key], updatedAt: 0, dirty: 0 } as LocalConfig);
       }
@@ -110,7 +115,8 @@ export async function saveOrder(order: Order): Promise<LocalOrder> {
     ...order,
     total: orderTotal(order.lines),
     updatedAt,
-    dirty: 1,
+    // Sample orders (see demo.ts) stay on this device and are never uploaded.
+    dirty: order.id.startsWith("demo-") ? 0 : 1,
   };
   await db.orders.put(next);
   notifyChange();
@@ -244,6 +250,22 @@ export async function unmergeTables(targetId: string): Promise<void> {
     const result = unmergeOrders(stripLocal(target), sources.map(stripLocal));
     for (const s of result.sources) await saveOrder(s);
     await saveOrder(result.target);
+  });
+}
+
+/** Why an order that was left with no items got closed (see voidIfEmpty). */
+export const EMPTY_VOID_REASON = "沒有品項";
+
+/**
+ * Close an open order whose items were all removed, so its table shows as free again.
+ * Called when staff leave the order screen. It is kept (as void) because synced orders can't be deleted.
+ */
+export async function voidIfEmpty(orderId: string): Promise<void> {
+  await db.transaction("rw", db.orders, async () => {
+    const o = await db.orders.get(orderId);
+    if (!o || o.status !== "open" || o.lines.length > 0) return;
+    const now = Date.now();
+    await saveOrder({ ...stripLocal(o), status: "void", voidReason: EMPTY_VOID_REASON, voidedAt: now, clearedAt: now });
   });
 }
 

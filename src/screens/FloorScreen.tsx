@@ -1,6 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { Route } from "../App";
+import { FloorSwitch, useCurrentFloor } from "../components/FloorSwitch";
 import { Modal } from "../components/Modal";
 import {
   db,
@@ -15,7 +16,7 @@ import {
 import { useConfig, useNow } from "../lib/hooks";
 import { money } from "../lib/money";
 import { isActiveOnTable, itemCount } from "../lib/order";
-import { groupOf, orderTables, tablesLabel } from "../lib/tables";
+import { floorOf, floorsOf, groupOf, orderTables, tablesLabel } from "../lib/tables";
 import { businessDate, formatTime, minutesSince } from "../lib/time";
 import type { TableDef } from "../lib/types";
 
@@ -48,6 +49,13 @@ export function FloorScreen({ go }: { go: (r: Route) => void }) {
   const tableById = new Map(floor.tables.map((t) => [t.id, t]));
   const waitingGroup = (id: string) => (byTable.has(id) ? undefined : groupOf(groups, id));
   const groupTables = (g: string[]) => g.map((id) => tableById.get(id)).filter((t): t is TableDef => Boolean(t));
+
+  const floors = floorsOf(floor);
+  const [currentFloor, setCurrentFloor] = useCurrentFloor(floors);
+  const shownTables = floor.tables.filter((t) => floorOf(t, floors) === currentFloor);
+  const shownFixtures = (floor.fixtures ?? []).filter((f) => floorOf(f, floors) === currentFloor);
+  const busyByFloor: Record<string, number> = {};
+  for (const t of floor.tables) if (byTable.has(t.id)) busyByFloor[floorOf(t, floors)] = (busyByFloor[floorOf(t, floors)] ?? 0) + 1;
 
   const openTakeout = openOrders.filter((o) => o.type === "takeout").sort((a, b) => a.number - b.number);
   const revenueToday = paidToday.reduce((s, o) => s + o.total, 0);
@@ -158,7 +166,19 @@ export function FloorScreen({ go }: { go: (r: Route) => void }) {
     <div className="floor-screen">
       <section className="floor-wrap">
         <div className="floor">
-          {floor.tables.map((t) => {
+          <FloorSwitch floors={floors} current={currentFloor} onChange={setCurrentFloor} busy={busyByFloor} />
+          {shownTables.length === 0 && (
+            <div className="floor-empty">
+              <strong>{currentFloor} 還沒有桌子</strong>
+              <span>開放後到 設定 → 座位 加桌子</span>
+            </div>
+          )}
+          {shownFixtures.map((f) => (
+            <div key={f.id} className="floor-fixture" style={{ left: `${f.x}%`, top: `${f.y}%`, width: `${f.w}%`, height: `${f.h}%` }}>
+              {f.name}
+            </div>
+          ))}
+          {shownTables.map((t) => {
             const order = byTable.get(t.id);
             const group = waitingGroup(t.id);
             const others = order

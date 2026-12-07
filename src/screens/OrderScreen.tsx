@@ -1,18 +1,18 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { OrderDraft, Route } from "../App";
 import { CheckoutDialog } from "../components/CheckoutDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Keypad } from "../components/Keypad";
 import { Modal } from "../components/Modal";
 import { VoidDialog } from "../components/VoidDialog";
-import { cancelTableGroup, createOrder, db, getConfig, payPart, saveConfig, unmergeTables, updateOrder } from "../lib/db";
+import { cancelTableGroup, createOrder, db, getConfig, payPart, saveConfig, unmergeTables, updateOrder, voidIfEmpty } from "../lib/db";
 import { useConfig, useNow } from "../lib/hooks";
 import { money } from "../lib/money";
 import { addCustom, addItem, itemCount, itemPrice, lineTotal, optionsLabel, orderTotal, setLinePrice, setNote, setQty } from "../lib/order";
 import { splitLines, tablesLabel } from "../lib/tables";
 import { minutesSince } from "../lib/time";
-import type { ChosenOption, Menu, MenuItem, Order, OrderLine, OrderType, Payment } from "../lib/types";
+import { DEFAULT_DISCOUNT, type ChosenOption, type Menu, type MenuItem, type Order, type OrderLine, type OrderType, type Payment } from "../lib/types";
 
 interface Props {
   orderId: string | null;
@@ -47,9 +47,25 @@ export function OrderScreen({ orderId, draft, go }: Props) {
   const idRef = useRef<string | null>(orderId);
   const draftRef = useRef<OrderLine[]>([]);
 
+  // Leaving an order whose items were all removed frees the table instead of keeping a $0 order open.
+  useEffect(
+    () => () => {
+      void queue.current.then(() => (idRef.current ? voidIfEmpty(idRef.current) : undefined));
+    },
+    [],
+  );
+
   const loading = orderId !== null && order === undefined;
+  // On a phone only a few lines fit: when a new line is added, scroll it into view.
+  const linesRef = useRef<HTMLDivElement>(null);
+  const lineCount = useRef(0);
   const lines = currentId ? order?.lines ?? draftLines : draftLines;
   const total = orderTotal(lines);
+  useEffect(() => {
+    const el = linesRef.current;
+    if (el && lines.length > lineCount.current && lineCount.current > 0) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    lineCount.current = lines.length;
+  }, [lines.length]);
   const ctx = order ?? draft;
   const orderType: OrderType = ctx?.type ?? "dine_in";
   const readOnly = Boolean(order && order.status !== "open");
@@ -160,7 +176,7 @@ export function OrderScreen({ orderId, draft, go }: Props) {
           <div className="ticket-title">
             <strong>{title}</strong>
             <span className="muted">
-              {order ? `#${String(order.number).padStart(3, "0")}・${minutesSince(order.openedAt, now)} 分鐘` : "新單"}
+              {order ? `#${String(order.number).padStart(3, "0")}・${minutesSince(order.openedAt, now)} 分鐘・${itemCount(lines)} 份` : "新單"}
             </span>
           </div>
           {!readOnly && (order ? order.mergedTables?.length : draft?.joined?.length) ? (
@@ -176,7 +192,7 @@ export function OrderScreen({ orderId, draft, go }: Props) {
           </div>
         )}
 
-        <div className="ticket-lines">
+        <div className="ticket-lines" ref={linesRef}>
           {lines.length === 0 && <p className="muted center pad">點選品項開始點單</p>}
           {lines.map((l) => {
             // After 併桌, show which table ordered it, to help with 拆帳.
@@ -293,6 +309,7 @@ export function OrderScreen({ orderId, draft, go }: Props) {
       {priceLine && (
         <PriceDialog
           line={priceLine}
+          discount={menu.discount ?? DEFAULT_DISCOUNT}
           onClose={() => setPriceLine(null)}
           onSave={(price, onlyOne) => {
             change((ls) => setLinePrice(ls, priceLine.id, price, onlyOne));
@@ -381,6 +398,8 @@ function OptionSheet(props: {
     return c ? [{ groupName: g.name, choiceName: c.name, delta: c.delta }] : [];
   });
   const price = basePrice + chosen.reduce((s, c) => s + c.delta, 0);
+  // With a single required choice (e.g. only 冰／熱), one tap is the whole decision: add right away.
+  const oneTap = groups.length === 1 && groups[0].required;
 
   return (
     <Modal
@@ -391,9 +410,11 @@ function OptionSheet(props: {
           <button className="btn" onClick={onClose}>
             取消
           </button>
-          <button className="btn btn-primary btn-lg" disabled={missing} onClick={() => onAdd(chosen)}>
-            加入 {money(price)}
-          </button>
+          {!oneTap && (
+            <button className="btn btn-primary btn-lg" disabled={missing} onClick={() => onAdd(chosen)}>
+              加入 {money(price)}
+            </button>
+          )}
         </>
       }
     >
@@ -401,14 +422,17 @@ function OptionSheet(props: {
         <div key={g.id} className="option-group">
           <h4>
             {g.name} {g.required ? <span className="req">必選</span> : <span className="muted small">可不選</span>}
+            {oneTap && <span className="muted small">　點選即加入 {money(basePrice)}</span>}
           </h4>
-          <div className="chips">
+          <div className={`chips ${oneTap ? "chips-one-tap" : ""}`}>
             {g.choices.map((c) => (
               <button
                 key={c.id}
                 className={`chip chip-lg ${picked[g.id] === c.id ? "active" : ""}`}
                 onClick={() =>
-                  setPicked((p) => ({ ...p, [g.id]: p[g.id] === c.id && !g.required ? "" : c.id }))
+                  oneTap
+                    ? onAdd([{ groupName: g.name, choiceName: c.name, delta: c.delta }])
+                    : setPicked((p) => ({ ...p, [g.id]: p[g.id] === c.id && !g.required ? "" : c.id }))
                 }
               >
                 {c.name}
@@ -491,13 +515,20 @@ function CustomItemDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (nam
 }
 
 /** Change what one unit of a line costs, e.g. for a second-cup or takeout discount. */
-function PriceDialog(props: { line: OrderLine; onClose: () => void; onSave: (price: number, onlyOne: boolean) => void }) {
-  const { line, onClose, onSave } = props;
+function PriceDialog(props: {
+  line: OrderLine;
+  /** The 折扣 button's amount off one unit (set in 設定 → 菜單); 0 hides it. */
+  discount: number;
+  onClose: () => void;
+  onSave: (price: number, onlyOne: boolean) => void;
+}) {
+  const { line, discount, onClose, onSave } = props;
   const original = line.listPrice ?? line.unitPrice;
   const [value, setValue] = useState(String(line.unitPrice));
   const [onlyOne, setOnlyOne] = useState(line.qty > 1);
   const price = value === "" ? null : Number(value);
   const qty = onlyOne ? 1 : line.qty;
+  const discounted = Math.max(0, original - discount);
   return (
     <Modal
       title={`改價：${line.name}`}
@@ -541,6 +572,14 @@ function PriceDialog(props: { line: OrderLine; onClose: () => void; onSave: (pri
           <p className="muted">
             {price < original ? `折扣 ${money((original - price) * qty)}` : `加價 ${money((price - original) * qty)}`}
           </p>
+        )}
+        {discount > 0 && (
+          <button
+            className={`btn btn-lg discount-btn ${price === discounted ? "active" : ""}`}
+            onClick={() => setValue(String(discounted))}
+          >
+            折扣 −{money(discount)}（{money(discounted)}）
+          </button>
         )}
         <Keypad value={value} onChange={setValue} />
       </div>

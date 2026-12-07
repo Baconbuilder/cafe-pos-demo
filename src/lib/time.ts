@@ -57,3 +57,53 @@ export function formatDateLabel(date: string): string {
   const d = new Date(`${date}T00:00:00Z`);
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${WEEKDAYS[d.getUTCDay()]}）`;
 }
+
+export type Period = "day" | "week" | "month";
+
+/** Day of week, 0 = Monday … 6 = Sunday (weeks start on Monday). */
+export function weekdayIndex(date: string): number {
+  return (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+}
+
+/** First and last business date of the day, week (Mon–Sun) or month containing `date`. */
+export function periodRange(period: Period, date: string): { from: string; to: string } {
+  if (period === "day") return { from: date, to: date };
+  if (period === "week") {
+    const from = addDays(date, -weekdayIndex(date));
+    return { from, to: addDays(from, 6) };
+  }
+  const from = `${date.slice(0, 7)}-01`;
+  const d = new Date(`${from}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  d.setUTCDate(0);
+  return { from, to: d.toISOString().slice(0, 10) };
+}
+
+/** A date in the period `n` periods before (negative) or after `date`'s. */
+export function shiftPeriod(period: Period, date: string, n: number): string {
+  if (period === "day") return addDays(date, n);
+  if (period === "week") return addDays(periodRange("week", date).from, 7 * n);
+  const d = new Date(`${date.slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Every date from `from` to `to`, inclusive. */
+export function datesBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+/** e.g. "11/27（五）", "11/23 – 11/29", "2026 年 11 月" */
+export function formatPeriodLabel(period: Period, date: string): string {
+  if (period === "day") return formatDateLabel(date);
+  const { from, to } = periodRange(period, date);
+  if (period === "week") {
+    const md = (s: string) => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}`;
+    return `${md(from)} – ${md(to)}`;
+  }
+  return `${from.slice(0, 4)} 年 ${Number(from.slice(5, 7))} 月`;
+}
+
+export const WEEKDAY_SHORT = ["一", "二", "三", "四", "五", "六", "日"];

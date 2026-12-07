@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { saveConfig } from "../../lib/db";
 import { useConfig } from "../../lib/hooks";
+import { DemoData } from "./DemoData";
 
 export function GeneralSettings() {
   const saved = useConfig("settings");
@@ -41,6 +42,7 @@ export function GeneralSettings() {
           儲存
         </button>
       </section>
+      <DemoData />
     </div>
   );
 }

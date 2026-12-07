@@ -13,6 +13,8 @@ import {
   payPart,
   pruneTableGroups,
   unmergeTables,
+  updateOrder,
+  voidIfEmpty,
 } from "../src/lib/db";
 import { buildReport } from "../src/lib/report";
 import type { OrderLine } from "../src/lib/types";
@@ -131,5 +133,26 @@ describe("併桌 before ordering, on the device", () => {
     await joinEmptyTables("B1", "B2");
     await pruneTableGroups(["A1", "A2", "B1"]); // A3 and B2 were deleted
     expect(await getTableGroups()).toEqual([["A2", "A1"]]);
+  });
+});
+
+describe("an order left with no items", () => {
+  it("is closed when staff leave it, freeing the table, and stays out of the report", async () => {
+    const o = await createOrder({ type: "dine_in", tableId: "A2", tableName: "A2", lines: [line("latte", 1, 110)] });
+    await updateOrder(o.id, (x) => ({ ...x, lines: [] }));
+    await voidIfEmpty(o.id);
+    const after = await db.orders.get(o.id);
+    expect(after?.status).toBe("void");
+    expect(after?.clearedAt).toBeTruthy();
+    const r = buildReport(await db.orders.toArray());
+    expect(r.voidCount).toBe(0);
+    expect(r.openCount).toBe(0);
+  });
+
+  it("leaves orders that still have items alone", async () => {
+    const o = await createOrder({ type: "dine_in", tableId: "A3", tableName: "A3", lines: [line("latte", 1, 110)] });
+    const before = await db.orders.get(o.id);
+    await voidIfEmpty(o.id);
+    expect(await db.orders.get(o.id)).toEqual(before);
   });
 });

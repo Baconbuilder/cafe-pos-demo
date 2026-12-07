@@ -123,3 +123,13 @@ export function splitLines(lines: OrderLine[], picks: Record<string, number>): {
   }
   return { taken, left };
 }
+
+/** Floor names of a plan, in order; a plan without floors has one. */
+export function floorsOf(plan: { floors?: string[] }): string[] {
+  return plan.floors?.length ? plan.floors : ["1F"];
+}
+
+/** The floor a table or fixture is on (the first floor when not set). */
+export function floorOf(item: { floor?: string }, floors: string[]): string {
+  return item.floor && floors.includes(item.floor) ? item.floor : floors[0];
+}

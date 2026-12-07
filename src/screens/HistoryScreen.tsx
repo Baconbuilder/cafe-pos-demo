@@ -28,7 +28,12 @@ export function HistoryScreen({ go }: { go: (r: Route) => void }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const orders = useLiveQuery(() => db.orders.where("businessDate").equals(date).toArray(), [date]) ?? [];
+  // Orders closed because every item was removed (see voidIfEmpty) were never real orders: hide them.
+  const orders =
+    useLiveQuery(
+      () => db.orders.where("businessDate").equals(date).filter((o) => !(o.status === "void" && o.lines.length === 0)).toArray(),
+      [date],
+    ) ?? [];
   const shown = orders
     .filter((o) => filter === "all" || o.status === filter)
     .sort((a, b) => b.number - a.number);
