@@ -50,7 +50,7 @@ describe("day report", () => {
   });
 
   it("ranks items by amount and groups by Taipei hour", () => {
-    expect(r.items[0]).toEqual({ name: "咖啡拿鐵", qty: 2, amount: 340 });
+    expect(r.items[0]).toEqual({ name: "咖啡拿鐵", qty: 2, amount: 340, orders: 1 });
     expect(r.byHour).toEqual([{ hour: 14, amount: 490, count: 2 }]);
   });
 
@@ -87,5 +87,29 @@ describe("discounts", () => {
     const csv = ordersToCsv([order({ lines: discounted, total: 290 })]);
     expect(csv).toContain("原價");
     expect(csv.split("\r\n")[2]).toContain(",120,170,1,120,");
+  });
+});
+
+describe("week and month reports", () => {
+  const line = (name: string, price: number, id = name) => ({ id, itemId: null, name, unitPrice: price, qty: 1, options: [] });
+  const orders = [
+    order({ businessDate: "2026-11-23", lines: [line("拿鐵", 110), line("可可貝果", 90)], total: 200 }),
+    order({ businessDate: "2026-11-24", lines: [line("拿鐵", 110), line("可可貝果", 90)], total: 200 }),
+    order({ businessDate: "2026-11-24", lines: [line("拿鐵", 110), line("美式", 100)], total: 210 }),
+    order({ businessDate: "2026-11-25", lines: [line("拿鐵", 110, "a"), line("拿鐵", 110, "b")], total: 220 }),
+  ];
+  const r = buildReport(orders);
+
+  it("adds up revenue per business date", () => {
+    expect(r.byDate["2026-11-24"]).toEqual({ amount: 410, count: 2 });
+    expect(Object.keys(r.byDate)).toHaveLength(3);
+  });
+
+  it("finds items bought together on two or more orders, read from the rarer item", () => {
+    expect(r.pairs).toEqual([{ a: "可可貝果", b: "拿鐵", count: 2, ofA: 1 }]);
+  });
+
+  it("counts orders per item once, even with two lines of it", () => {
+    expect(r.items.find((i) => i.name === "拿鐵")?.orders).toBe(4);
   });
 });

@@ -2,16 +2,18 @@ import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Modal } from "../../components/Modal";
 import { saveConfig } from "../../lib/db";
+import { useUnsavedFlag } from "../../lib/unsaved";
 import { useConfig } from "../../lib/hooks";
 import { newId } from "../../lib/id";
 import { moveToIndex, useDragReorder } from "../../lib/useDragReorder";
-import type { Menu, MenuItem, OptionGroup } from "../../lib/types";
+import { DEFAULT_DISCOUNT, type Menu, type MenuItem, type OptionGroup } from "../../lib/types";
 
 /** Edit categories, items and option groups. Changes apply when you press 儲存. */
 export function MenuEditor() {
   const saved = useConfig("menu");
   const [menu, setMenu] = useState<Menu>(saved);
   const [dirty, setDirty] = useState(false);
+  useUnsavedFlag(dirty);
   const [pickedCat, setCatId] = useState(saved.categories[0]?.id ?? "");
   const [optionsFor, setOptionsFor] = useState<MenuItem | null>(null);
   const [editGroups, setEditGroups] = useState(false);
@@ -90,6 +92,22 @@ export function MenuEditor() {
           儲存
         </button>
       </div>
+
+      <label className="panel discount-setting">
+        <span>
+          改價的「折扣」按鈕
+          <span className="muted small">每份折多少，0＝不顯示</span>
+        </span>
+        <span className="discount-input">
+          折 $
+          <input
+            className="input input-price"
+            inputMode="numeric"
+            value={String(menu.discount ?? DEFAULT_DISCOUNT)}
+            onChange={(e) => edit((m) => ({ ...m, discount: Number(e.target.value.replace(/\D/g, "")) || 0 }))}
+          />
+        </span>
+      </label>
 
       <div className="editor-cols">
         <aside className="panel cat-list" ref={(el) => { catDrag.containerRef.current = el; }}>

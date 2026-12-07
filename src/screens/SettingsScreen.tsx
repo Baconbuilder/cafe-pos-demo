@@ -3,6 +3,7 @@ import { FloorEditor } from "./settings/FloorEditor";
 import { MenuEditor } from "./settings/MenuEditor";
 import { SyncSettings } from "./settings/SyncSettings";
 import { GeneralSettings } from "./settings/GeneralSettings";
+import { useLeaveGuard } from "../lib/unsaved";
 
 export type SettingsTab = "menu" | "floor" | "sync" | "general";
 
@@ -15,6 +16,7 @@ const TABS: { id: SettingsTab; label: string }[] = [
 
 export function SettingsScreen({ initialTab }: { initialTab?: SettingsTab }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? "menu");
+  const { guard, dialog } = useLeaveGuard();
   useEffect(() => {
     if (initialTab) setTab(initialTab);
   }, [initialTab]);
@@ -24,7 +26,7 @@ export function SettingsScreen({ initialTab }: { initialTab?: SettingsTab }) {
         <h1>設定</h1>
         <div className="seg">
           {TABS.map((t) => (
-            <button key={t.id} className={`seg-btn ${tab === t.id ? "active" : ""}`} onClick={() => setTab(t.id)}>
+            <button key={t.id} className={`seg-btn ${tab === t.id ? "active" : ""}`} onClick={() => t.id !== tab && guard(() => setTab(t.id))}>
               {t.label}
             </button>
           ))}
@@ -34,6 +36,7 @@ export function SettingsScreen({ initialTab }: { initialTab?: SettingsTab }) {
       {tab === "floor" && <FloorEditor />}
       {tab === "sync" && <SyncSettings />}
       {tab === "general" && <GeneralSettings />}
+      {dialog}
     </div>
   );
 }

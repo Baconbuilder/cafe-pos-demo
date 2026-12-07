@@ -43,7 +43,11 @@ export interface Menu {
   categories: Category[];
   items: MenuItem[];
   optionGroups: OptionGroup[];
+  /** Amount the 改價 dialog's 折扣 button takes off one unit. Missing = DEFAULT_DISCOUNT; 0 hides the button. */
+  discount?: number;
 }
+
+export const DEFAULT_DISCOUNT = 30;
 
 export interface TableDef {
   id: string;
@@ -53,10 +57,27 @@ export interface TableDef {
   /** Position of the top-left corner, as a percentage of the floor area. */
   x: number;
   y: number;
+  /** Which floor (e.g. "1F"); missing means the first floor. */
+  floor?: string;
+}
+
+/** Something drawn on the floor for orientation (e.g. the counter). Not tappable. */
+export interface FloorFixture {
+  id: string;
+  name: string;
+  /** Top-left corner and size, as percentages of the floor area. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  floor?: string;
 }
 
 export interface FloorPlan {
   tables: TableDef[];
+  fixtures?: FloorFixture[];
+  /** Floor names in order, e.g. ["1F", "2F"]. Missing means a single floor. */
+  floors?: string[];
 }
 
 export interface ShopSettings {

@@ -3,6 +3,7 @@ import { SyncBadge } from "./components/SyncBadge";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import { useConfig, useNow } from "./lib/hooks";
 import { formatTime } from "./lib/time";
+import { useLeaveGuard } from "./lib/unsaved";
 import type { OrderType } from "./lib/types";
 import { FloorScreen } from "./screens/FloorScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
@@ -27,7 +28,7 @@ export type Route =
 
 const NAV: { name: Route["name"]; label: string }[] = [
   { name: "floor", label: "座位" },
-  { name: "report", label: "今日報表" },
+  { name: "report", label: "報表" },
   { name: "history", label: "訂單紀錄" },
   { name: "settings", label: "設定" },
 ];
@@ -36,7 +37,8 @@ export function App() {
   const [route, setRoute] = useState<Route>({ name: "floor" });
   const settings = useConfig("settings");
   const now = useNow(15_000);
-  const go = (r: Route) => setRoute(r);
+  const { guard, dialog } = useLeaveGuard();
+  const go = (r: Route) => guard(() => setRoute(r));
   const active = route.name === "order" ? "floor" : route.name;
 
   return (
@@ -62,6 +64,7 @@ export function App() {
         </div>
       </header>
       <UpdatePrompt />
+      {dialog}
       <main className="main">
         {route.name === "floor" && <FloorScreen go={go} />}
         {route.name === "order" && (

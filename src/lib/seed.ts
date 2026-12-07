@@ -130,26 +130,29 @@ const items: MenuItem[] = Object.entries(rows).flatMap(([categoryId, list]) =>
   })),
 );
 
-export const seedMenu: Menu = { categories, items, optionGroups };
+export const seedMenu: Menu = { categories, items, optionGroups, discount: 30 };
 
 // A small sample floor: a window bar, two rows of tables and a large shared table.
 // x/y are % of the floor area.
+// 1F: window seats and tables around a counter; 2F: a quieter floor with a long table.
+// Spaced so the tiles fit a phone as well as an iPad. x/y (and w/h) are % of the floor area.
 export const seedFloor: FloorPlan = {
   tables: [
-    { id: "W1", name: "W1", seats: 1, shape: "square", x: 8, y: 4 },
-    { id: "W2", name: "W2", seats: 1, shape: "square", x: 20, y: 4 },
-    { id: "W3", name: "W3", seats: 1, shape: "square", x: 32, y: 4 },
-    { id: "W4", name: "W4", seats: 1, shape: "square", x: 44, y: 4 },
-    { id: "T1", name: "T1", seats: 2, shape: "square", x: 8, y: 40 },
-    { id: "T2", name: "T2", seats: 2, shape: "square", x: 24, y: 40 },
-    { id: "T3", name: "T3", seats: 4, shape: "square", x: 40, y: 40 },
-    { id: "T4", name: "T4", seats: 2, shape: "square", x: 8, y: 74 },
-    { id: "T5", name: "T5", seats: 2, shape: "square", x: 24, y: 74 },
-    { id: "T6", name: "T6", seats: 4, shape: "square", x: 40, y: 74 },
-    { id: "R1", name: "R1", seats: 2, shape: "round", x: 66, y: 40 },
-    { id: "R2", name: "R2", seats: 2, shape: "round", x: 66, y: 74 },
-    { id: "L1", name: "L1", seats: 8, shape: "round", x: 84, y: 8 },
+    { id: "T1", name: "T1", seats: 2, shape: "square", x: 6, y: 4, floor: "1F" },
+    { id: "T2", name: "T2", seats: 2, shape: "square", x: 36, y: 4, floor: "1F" },
+    { id: "T3", name: "T3", seats: 4, shape: "square", x: 6, y: 26, floor: "1F" },
+    { id: "T4", name: "T4", seats: 2, shape: "square", x: 36, y: 26, floor: "1F" },
+    { id: "R1", name: "R1", seats: 2, shape: "round", x: 73, y: 26, floor: "1F" },
+    { id: "T5", name: "T5", seats: 2, shape: "square", x: 6, y: 50, floor: "1F" },
+    { id: "R2", name: "R2", seats: 2, shape: "round", x: 73, y: 50, floor: "1F" },
+    { id: "U1", name: "U1", seats: 2, shape: "square", x: 6, y: 10, floor: "2F" },
+    { id: "U2", name: "U2", seats: 2, shape: "square", x: 39, y: 10, floor: "2F" },
+    { id: "U3", name: "U3", seats: 4, shape: "round", x: 73, y: 10, floor: "2F" },
+    { id: "U4", name: "U4", seats: 2, shape: "square", x: 6, y: 38, floor: "2F" },
+    { id: "L1", name: "L1", seats: 8, shape: "square", x: 39, y: 60, floor: "2F" },
   ],
+  fixtures: [{ id: "counter", name: "櫃台", x: 34, y: 78, w: 60, h: 14, floor: "1F" }],
+  floors: ["1F", "2F"],
 };
 
 export const seedSettings: ShopSettings = {
